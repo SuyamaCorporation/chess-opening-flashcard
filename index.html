@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>チェス 定跡 フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .flip-card { perspective: 1000px; }
+  .flip-inner { transition: transform 0.5s; transform-style: preserve-3d; }
+  .flip-inner.flipped { transform: rotateY(180deg); }
+  .flip-front, .flip-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .flip-back { transform: rotateY(180deg); }
+  .sq { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; }
+</style>
+</head>
+<body class="bg-gray-950 text-white min-h-screen flex flex-col items-center p-4">
+<h1 class="text-2xl font-bold mt-4 mb-1">チェス 定跡 フラッシュカード</h1>
+<div class="flex gap-3 mb-3">
+  <button id="studyMode" class="bg-blue-600 px-4 py-2 rounded text-sm" aria-label="学習モード">学習モード</button>
+  <button id="quizMode" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-sm" aria-label="クイズモード">クイズモード</button>
+</div>
+
+<div id="studySection" class="w-full max-w-lg">
+  <div class="text-center text-sm text-gray-400 mb-2">カード <span id="cardNum">1</span> / 20</div>
+  <div class="flip-card w-full h-64 cursor-pointer mb-4" id="flashcard" role="button" aria-label="クリックで裏返し" tabindex="0">
+    <div class="flip-inner w-full h-full relative">
+      <div class="flip-front absolute inset-0 bg-gray-800 rounded-2xl p-6 flex flex-col justify-center items-center border-2 border-gray-600">
+        <div id="cardName" class="text-xl font-bold text-yellow-400 mb-3"></div>
+        <div id="cardEco" class="text-sm text-blue-300 mb-2"></div>
+        <div id="cardMoves" class="font-mono text-green-300 text-center text-sm"></div>
+        <div class="text-xs text-gray-500 mt-4">クリックで解説を見る</div>
+      </div>
+      <div class="flip-back absolute inset-0 bg-gray-900 rounded-2xl p-5 flex flex-col justify-center border-2 border-blue-700">
+        <div id="cardDesc" class="text-sm text-gray-200 mb-3 leading-relaxed"></div>
+        <div id="cardIdea" class="text-xs text-blue-300"></div>
+      </div>
+    </div>
+  </div>
+  <div class="flex gap-3 justify-center mb-3">
+    <button id="prevBtn" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-sm">← 前へ</button>
+    <button id="nextBtn" class="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded text-sm">次へ →</button>
+  </div>
+  <div id="studyProgress" class="text-center text-xs text-gray-500">正解率: <span id="rateDisplay">-</span></div>
+</div>
+
+<div id="quizSection" class="hidden w-full max-w-lg">
+  <div class="bg-gray-800 rounded-xl p-5 mb-4">
+    <div class="text-sm text-gray-400 mb-1">この定跡名は？</div>
+    <div id="qMoves" class="font-mono text-green-300 text-sm mb-2"></div>
+    <div id="qEco" class="text-xs text-blue-300 mb-4"></div>
+    <div id="qOptions" class="grid grid-cols-2 gap-2"></div>
+    <div id="qFeedback" class="mt-3 text-center text-sm font-bold h-6"></div>
+  </div>
+  <div class="text-center text-sm text-gray-400">スコア: <span id="qScore">0</span> / <span id="qTotal">0</span></div>
+</div>
+
+<script>
+const openings = [
+  { name: "シシリアン・ディフェンス", eco: "B20-B99", moves: "1.e4 c5", desc: "最もポピュラーな1.e4への応手。黒がd5を譲らずに反撃する非対称な戦い。", idea: "黒の主要戦略：反カウンターアタック" },
+  { name: "ルイ・ロペス", eco: "C60-C99", moves: "1.e4 e5 2.Nf3 Nc6 3.Bb5", desc: "白がビショップでナイトに圧力をかけ、中央支配を狙う歴史的な定跡。", idea: "白の主要戦略：長期的な中央優位" },
+  { name: "カロ・カン", eco: "B10-B19", moves: "1.e4 c6", desc: "黒がd5を安全に支えながら中央に参加するソリッドな守備的開局。", idea: "黒の主要戦略：堅固な駒構造" },
+  { name: "フレンチ・ディフェンス", eco: "C00-C19", moves: "1.e4 e6", desc: "黒が6番目の列で壁を作り反撃を狙う。白のビショップが閉じやすい。", idea: "黒の主要戦略：d5中央突破" },
+  { name: "クイーンズ・ギャンビット", eco: "D06-D69", moves: "1.d4 d5 2.c4", desc: "白がポーンを犠牲に中央支配を提示する最古のオープニングの一つ。", idea: "白の主要戦略：中央制圧" },
+  { name: "キングズ・インディアン", eco: "E60-E99", moves: "1.d4 Nf6 2.c4 g6", desc: "黒が白の大きなセンターを許し、後でg7ビショップで攻撃する超攻撃的定跡。", idea: "黒の主要戦略：カウンターアタック" },
+  { name: "グリュンフェルト", eco: "D70-D99", moves: "1.d4 Nf6 2.c4 g6 3.Nc3 d5", desc: "黒が白の完全中央を攻撃し、ビショップの長い対角線を活かす定跡。", idea: "黒の主要戦略：中央ポーン破壊" },
+  { name: "ニムゾ・インディアン", eco: "E20-E59", moves: "1.d4 Nf6 2.c4 e6 3.Nc3 Bb4", desc: "黒がビショップでナイトをピン留めし、白の中央支配を妨げる戦略。", idea: "黒の主要戦略：ダブルポーン誘発" },
+  { name: "リュイ・ロペス（ベルリン）", eco: "C65-C67", moves: "1.e4 e5 2.Nf3 Nc6 3.Bb5 Nf6", desc: "引き分け定跡として名高いが黒の堅固な構造が特徴。カスパロフがクラムニクに敗れた定跡。", idea: "黒の主要戦略：エンドゲーム重視" },
+  { name: "オランダ・ディフェンス", eco: "A80-A99", moves: "1.d4 f5", desc: "黒がキングサイド攻撃を即座に宣言する積極的な応手。", idea: "黒の主要戦略：早期キングサイド攻撃" },
+  { name: "英国オープニング", eco: "A10-A39", moves: "1.c4", desc: "クイーンサイドの主導権を握る柔軟な戦法。多くの定跡に移行可能。", idea: "白の主要戦略：柔軟な構造構築" },
+  { name: "ピルツ・ディフェンス", eco: "B06-B09", moves: "1.e4 d6 2.d4 Nf6 3.Nc3 g6", desc: "黒がキングサイドにフィアンケットを構えカウンターを狙う現代的定跡。", idea: "黒の主要戦略：フィアンケット反撃" },
+  { name: "スカンジナビアン", eco: "B01", moves: "1.e4 d5", desc: "黒がd5で即座に中央に参加する攻撃的応手。クイーンが早期に活動する。", idea: "黒の主要戦略：早期クイーン活動" },
+  { name: "アレヒン・ディフェンス", eco: "B02-B05", moves: "1.e4 Nf6", desc: "黒がナイトを中央に置き白のポーンを前進させて攻撃する奇抜な戦法。", idea: "黒の主要戦略：白ポーン弱体化" },
+  { name: "キングス・ギャンビット", eco: "C30-C39", moves: "1.e4 e5 2.f4", desc: "ロマンティックチェス時代の代表的開局。f4ポーンを犠牲に迅速な発展を目指す。", idea: "白の主要戦略：中央＋キングサイド急攻" },
+  { name: "カタラン・オープニング", eco: "E00-E09", moves: "1.d4 Nf6 2.c4 e6 3.g3", desc: "白がg3にフィアンケットし長期的な圧力をかけるポジショナル開局。", idea: "白の主要戦略：ロングダイアゴナル圧力" },
+  { name: "スラブ・ディフェンス", eco: "D10-D19", moves: "1.d4 d5 2.c4 c6", desc: "c6でd5を支えるソリッドな応手。黒のビショップが閉じにくい利点がある。", idea: "黒の主要戦略：堅実な中央維持" },
+  { name: "ベノーニ", eco: "A43-A44,E60", moves: "1.d4 Nf6 2.c4 c5 3.d5", desc: "黒がc5を突いて非対称な構造を作る戦法。ダイナミックな反撃が特徴。", idea: "黒の主要戦略：e6突破カウンター" },
+  { name: "イタリアン・ゲーム", eco: "C50-C59", moves: "1.e4 e5 2.Nf3 Nc6 3.Bc4", desc: "チェスで最も古い開局の一つ。4.最もクラシカルなf4またはd3によるゆっくりした展開。", idea: "白の主要戦略：中央からの攻撃" },
+  { name: "スコッチ・ゲーム", eco: "C44-C45", moves: "1.e4 e5 2.Nf3 Nc6 3.d4", desc: "白が早期にd4を突いて中央ポーン交換を迫るアクティブな開局。ガルリ・カスパロフが愛用。", idea: "白の主要戦略：早期センター開放" },
+];
+
+let currentCard = 0;
+let flipped = false;
+let correct = 0, total = 0;
+let mode = 'study';
+
+function showStudyCard() {
+  const op = openings[currentCard];
+  document.getElementById('cardNum').textContent = currentCard + 1;
+  document.getElementById('cardName').textContent = op.name;
+  document.getElementById('cardEco').textContent = `ECO: ${op.eco}`;
+  document.getElementById('cardMoves').textContent = op.moves;
+  document.getElementById('cardDesc').textContent = op.desc;
+  document.getElementById('cardIdea').textContent = op.idea;
+  const inner = document.querySelector('.flip-inner');
+  inner.classList.remove('flipped');
+  flipped = false;
+  updateRate();
+}
+
+function updateRate() {
+  document.getElementById('rateDisplay').textContent = total > 0 ? `${correct}/${total} (${Math.round(correct/total*100)}%)` : '-';
+}
+
+function showQuiz() {
+  const idx = Math.floor(Math.random() * openings.length);
+  const op = openings[idx];
+  document.getElementById('qMoves').textContent = op.moves;
+  document.getElementById('qEco').textContent = `ECO: ${op.eco}`;
+  document.getElementById('qFeedback').textContent = '';
+
+  const wrongIdxs = [];
+  while (wrongIdxs.length < 3) {
+    const ri = Math.floor(Math.random() * openings.length);
+    if (ri !== idx && !wrongIdxs.includes(ri)) wrongIdxs.push(ri);
+  }
+
+  const options = [{ name: op.name, correct: true }, ...wrongIdxs.map(i => ({ name: openings[i].name, correct: false }))];
+  options.sort(() => Math.random() - 0.5);
+
+  const optEl = document.getElementById('qOptions');
+  optEl.innerHTML = '';
+  options.forEach(o => {
+    const btn = document.createElement('button');
+    btn.textContent = o.name;
+    btn.className = 'bg-gray-700 hover:bg-gray-600 p-2 rounded text-xs text-left leading-tight';
+    btn.setAttribute('aria-label', o.name);
+    btn.addEventListener('click', () => {
+      total++;
+      if (o.correct) {
+        correct++;
+        btn.className = 'bg-green-700 p-2 rounded text-xs text-left leading-tight';
+        document.getElementById('qFeedback').textContent = '正解！';
+        document.getElementById('qFeedback').className = 'mt-3 text-center text-sm font-bold h-6 text-green-400';
+      } else {
+        btn.className = 'bg-red-700 p-2 rounded text-xs text-left leading-tight';
+        const correctBtn = [...optEl.querySelectorAll('button')].find(b => b.textContent === op.name);
+        if (correctBtn) correctBtn.className = 'bg-green-700 p-2 rounded text-xs text-left leading-tight';
+        document.getElementById('qFeedback').textContent = `不正解 → ${op.name}`;
+        document.getElementById('qFeedback').className = 'mt-3 text-center text-sm font-bold h-6 text-red-400';
+      }
+      optEl.querySelectorAll('button').forEach(b => b.disabled = true);
+      document.getElementById('qScore').textContent = correct;
+      document.getElementById('qTotal').textContent = total;
+      setTimeout(showQuiz, 1800);
+    });
+    optEl.appendChild(btn);
+  });
+}
+
+document.getElementById('flashcard').addEventListener('click', () => {
+  document.querySelector('.flip-inner').classList.toggle('flipped');
+  flipped = !flipped;
+});
+
+document.getElementById('nextBtn').addEventListener('click', () => { currentCard = (currentCard + 1) % 20; showStudyCard(); });
+document.getElementById('prevBtn').addEventListener('click', () => { currentCard = (currentCard - 1 + 20) % 20; showStudyCard(); });
+
+document.getElementById('studyMode').addEventListener('click', () => {
+  mode = 'study';
+  document.getElementById('studySection').classList.remove('hidden');
+  document.getElementById('quizSection').classList.add('hidden');
+  document.getElementById('studyMode').className = 'bg-blue-600 px-4 py-2 rounded text-sm';
+  document.getElementById('quizMode').className = 'bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-sm';
+});
+
+document.getElementById('quizMode').addEventListener('click', () => {
+  mode = 'quiz';
+  document.getElementById('quizSection').classList.remove('hidden');
+  document.getElementById('studySection').classList.add('hidden');
+  document.getElementById('quizMode').className = 'bg-blue-600 px-4 py-2 rounded text-sm';
+  document.getElementById('studyMode').className = 'bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-sm';
+  showQuiz();
+});
+
+showStudyCard();
+</script>
+</body>
+</html>
